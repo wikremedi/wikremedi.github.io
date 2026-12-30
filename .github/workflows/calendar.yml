@@ -1,0 +1,30 @@
+# Renews the GitHub calendar on the home page every night, so it never stands still between two publications.
+# The page compares /days.json with the calendar it was built with and shows the newer one.
+name: Contribution calendar
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: calendar
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the public calendar
+        run: node .github/contributions.mjs wikremedi days.json || { git checkout days.json; echo "::warning::GitHub's calendar looks different today, days.json stays as it is"; }
+      - name: Publish it if there is something new
+        run: |
+          git diff --quiet days.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Calendar, $(date -u +%F)" days.json
+          git push -q
+          # A push from a job does not rebuild the site by itself, so ask for it.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
